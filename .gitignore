@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+.venv/
+venv/
+.env
+
+# macOS
+.DS_Store
+
+# IDE
+.idea/
+
+# Project data
+data/state.json
+data/uploads/
+data/reports/
+logs/
+
+# Data files (do not track)
+NAV-binance - Sheet1-2.csv
+scripts/NAV-binance - Sheet1-2.csv
+
+# Local test helpers
+scripts/*_my_test.py
