@@ -54,6 +54,10 @@ def main():
         gen_cmd += ["--only-investor", args.only_investor]
     run(gen_cmd)
 
+    # 2b) Generate USD-only basic reports (no benchmark)
+    gen_cmd_usd = gen_cmd + ["--no-benchmark"]
+    run(gen_cmd_usd)
+
     # 3) Generate CSV summary
     sum_cmd = [
         str(repo / ".venv/bin/python"),

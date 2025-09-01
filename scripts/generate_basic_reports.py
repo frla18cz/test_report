@@ -46,16 +46,21 @@ def pct(x: float | None) -> str:
     return f"{x*100:.2f}%"
 
 
-def plot_equity(eq_s_pct: pd.Series, eq_b_pct: pd.Series) -> str:
-    # Align
-    idx = eq_s_pct.index.intersection(eq_b_pct.index)
-    eq_s_pct = eq_s_pct.loc[idx]
-    eq_b_pct = eq_b_pct.loc[idx]
+def plot_equity(eq_s_pct: pd.Series, eq_b_pct: pd.Series | None = None) -> str:
+    # Align index depending on availability of benchmark
+    if eq_b_pct is not None:
+        idx = eq_s_pct.index.intersection(eq_b_pct.index)
+        eq_s_pct = eq_s_pct.loc[idx]
+        eq_b_pct = eq_b_pct.loc[idx]
+    else:
+        idx = eq_s_pct.index
+        eq_s_pct = eq_s_pct.loc[idx]
 
     fig, ax = plt.subplots(figsize=(6.0, 3.0), dpi=150)
     # Use markers so even a single-point series is visible
     ax.plot(eq_s_pct.index, eq_s_pct.values, label=str(eq_s_pct.name or "Strategy"), color="#0B6E4F", marker="o", markersize=3)
-    ax.plot(eq_b_pct.index, eq_b_pct.values, label=str(eq_b_pct.name or "Benchmark"), color="#3b82f6", marker="o", markersize=3)
+    if eq_b_pct is not None:
+        ax.plot(eq_b_pct.index, eq_b_pct.values, label=str(eq_b_pct.name or "Benchmark"), color="#3b82f6", marker="o", markersize=3)
 
     if len(idx) < 2:
         ax.set_title("Cumulative Return (%) — single period")
@@ -77,8 +82,12 @@ def plot_equity(eq_s_pct: pd.Series, eq_b_pct: pd.Series) -> str:
     except Exception:
         pass
     try:
-        y_min = float(np.nanmin([eq_s_pct.min(), eq_b_pct.min()]))
-        y_max = float(np.nanmax([eq_s_pct.max(), eq_b_pct.max()]))
+        if eq_b_pct is not None:
+            y_min = float(np.nanmin([eq_s_pct.min(), eq_b_pct.min()]))
+            y_max = float(np.nanmax([eq_s_pct.max(), eq_b_pct.max()]))
+        else:
+            y_min = float(eq_s_pct.min())
+            y_max = float(eq_s_pct.max())
         if np.isfinite(y_min) and np.isfinite(y_max) and y_min != y_max:
             span = y_max - y_min
             pad = span * 0.06
@@ -86,7 +95,8 @@ def plot_equity(eq_s_pct: pd.Series, eq_b_pct: pd.Series) -> str:
     except Exception:
         pass
     ax.grid(True, alpha=0.2)
-    ax.legend()
+    if eq_b_pct is not None:
+        ax.legend()
     fig.autofmt_xdate()
 
     buf = io.BytesIO()
@@ -98,7 +108,7 @@ def plot_equity(eq_s_pct: pd.Series, eq_b_pct: pd.Series) -> str:
 
 
 def main():
-    p = argparse.ArgumentParser(description="Generate minimal investor reports (PnL, TWR vs monthly 50/50 BTC-ETH)")
+    p = argparse.ArgumentParser(description="Generate minimal investor reports (PnL, TWR vs monthly 50/50 BTC-ETH). Can also generate USD-only variant without benchmark.")
     p.add_argument("--csv", required=True)
     p.add_argument("--out-dir", default="reports")
     p.add_argument("--date-col")
@@ -108,6 +118,7 @@ def main():
     p.add_argument("--btc-price-col")
     p.add_argument("--eth-price-col")
     p.add_argument("--only-investor", help="Generate report only for this investor (exact match)")
+    p.add_argument("--no-benchmark", action="store_true", help="Generate USD-only report: omit benchmark visuals/metrics and write report_usd.(html|pdf)")
     args = p.parse_args()
 
     # Reuse helpers from the generator module
@@ -190,30 +201,42 @@ def main():
 
         # Totals
         strat_total = float((1.0 + strat_ret).prod() - 1.0)
-        bench_total = float((1.0 + bench_ret).prod() - 1.0)
-        excess = strat_total - bench_total
+        if args.no_benchmark:
+            bench_total = float("nan")
+            excess = float("nan")
+        else:
+            bench_total = float((1.0 + bench_ret).prod() - 1.0)
+            excess = strat_total - bench_total
 
         # Build equity curves and explicitly include start baseline at 1.0
         eq_s = (1.0 + strat_ret).cumprod()
-        eq_b = (1.0 + bench_ret).cumprod()
+        if not args.no_benchmark:
+            eq_b = (1.0 + bench_ret).cumprod()
+        else:
+            eq_b = None
         # Names for legend
         eq_s.name = "Strategy"
-        eq_b.name = "50/50 BTC-ETH (Monthly Rebalanced)"
+        if eq_b is not None:
+            eq_b.name = "50/50 BTC-ETH (Monthly Rebalanced)"
         # Prepend baseline point at the aligned start date
         eq_s = pd.concat([pd.Series([1.0], index=[window_start_date]), eq_s]).sort_index()
-        eq_b = pd.concat([pd.Series([1.0], index=[window_start_date]), eq_b]).sort_index()
-        # Plot 1: cumulative return (%) for strategy vs benchmark
+        if eq_b is not None:
+            eq_b = pd.concat([pd.Series([1.0], index=[window_start_date]), eq_b]).sort_index()
+        # Plot 1: cumulative return (%) for strategy (and benchmark if present)
         eq_s_pct = eq_s - 1.0
         _eqs_name = eq_s.name
         if _eqs_name is None:
             _eqs_name = "Strategy"
         eq_s_pct.name = _eqs_name
 
-        eq_b_pct = eq_b - 1.0
-        _eqb_name = eq_b.name
-        if _eqb_name is None:
-            _eqb_name = "Benchmark"
-        eq_b_pct.name = _eqb_name
+        if eq_b is not None:
+            eq_b_pct = eq_b - 1.0
+            _eqb_name = eq_b.name
+            if _eqb_name is None:
+                _eqb_name = "Benchmark"
+            eq_b_pct.name = _eqb_name
+        else:
+            eq_b_pct = None
 
         img_perf = plot_equity(eq_s_pct, eq_b_pct)
 
@@ -254,11 +277,11 @@ def main():
         # Also create a PDF containing the two charts from this basic report
         try:
             from matplotlib.backends.backend_pdf import PdfPages
-            pdf_path = out_dir / "report.pdf"
+            pdf_path = out_dir / ("report_usd.pdf" if args.no_benchmark else "report.pdf")
 
             # Decode base64 images to temporary PNGs
-            perf_png = out_dir / f"_tmp_{inv_slug}_perf.png"
-            nav_png = out_dir / f"_tmp_{inv_slug}_nav.png"
+            perf_png = out_dir / f"_tmp_{inv_slug}_perf{'_usd' if args.no_benchmark else ''}.png"
+            nav_png = out_dir / f"_tmp_{inv_slug}_nav{'_usd' if args.no_benchmark else ''}.png"
             try:
                 with open(perf_png, "wb") as f_perf:
                     b64 = img_perf.split(",", 1)[1] if "," in img_perf else img_perf
@@ -271,7 +294,8 @@ def main():
 
             with PdfPages(str(pdf_path)) as pdf:
                 fig = plt.figure(figsize=(8.27, 11.69))  # A4 portrait
-                fig.suptitle(f'Investor Report: {inv}', fontsize=16, y=0.98)
+                title_txt = f"Investor Report: {inv} (USD only)" if args.no_benchmark else f"Investor Report: {inv}"
+                fig.suptitle(title_txt, fontsize=16, y=0.98)
                 gs = fig.add_gridspec(3, 1, height_ratios=[0.7, 1, 1.05])
 
                 # Top section: period + metrics grid (same content as HTML)
@@ -285,11 +309,18 @@ def main():
                     f"Flows (Σ)\n{money(flow_sum)}",
                     f"NAV end\n{money(nav_end)}",
                 ]
-                row1 = [
-                    f"PnL (USD)\n{money(pnl_balance)}",
-                    f"Return (TWR)\n{pct(strat_total)}",
-                    f"Benchmark (50/50, monthly)\n{pct(bench_total)}",
-                ]
+                if args.no_benchmark:
+                    row1 = [
+                        f"PnL (USD)\n{money(pnl_balance)}",
+                        f"Return (TWR)\n{pct(strat_total)}",
+                        "",
+                    ]
+                else:
+                    row1 = [
+                        f"PnL (USD)\n{money(pnl_balance)}",
+                        f"Return (TWR)\n{pct(strat_total)}",
+                        f"Benchmark (50/50, monthly)\n{pct(bench_total)}",
+                    ]
                 tbl = ax_top.table(cellText=[row0, row1], cellLoc='left', loc='center', bbox=[0.01, 0.05, 0.98, 0.75])
                 tbl.auto_set_font_size(False)
                 tbl.set_fontsize(9)
@@ -325,7 +356,8 @@ def main():
             print(f"[WARN] Could not write PDF for {inv}: {_e}")
 
         # HTML
-        title = f"Investor Report (Basic): {inv}"
+        title = f"Investor Report (Basic): {inv}" if not args.no_benchmark else f"Investor Report (Basic, USD only): {inv}"
+        grid_bench_block = "" if args.no_benchmark else f"<div><div class=\"label\">Benchmark (50/50, monthly)</div><div class=\"value\">{pct(bench_total)}</div></div>"
         html = f"""
 <!doctype html>
 <html lang="en">
@@ -353,7 +385,7 @@ def main():
     <div><div class="label">NAV end</div><div class="value">{money(nav_end)}</div></div>
     <div><div class="label">PnL (USD)</div><div class="value">{money(pnl_balance)}</div></div>
     <div><div class="label">Return (TWR)</div><div class="value">{pct(strat_total)}</div></div>
-    <div><div class=\"label\">Benchmark (50/50, monthly)</div><div class=\"value\">{pct(bench_total)}</div></div>
+    {grid_bench_block}
   </div>
 
   <div class="chart">
@@ -367,7 +399,7 @@ def main():
 </body>
 </html>
 """
-        out_file = out_dir / "report.html"
+        out_file = out_dir / ("report_usd.html" if args.no_benchmark else "report.html")
         out_file.write_text(html, encoding="utf-8")
         print(f"[OK] Wrote {out_file}")
 
