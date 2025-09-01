@@ -1,0 +1,26 @@
+{% set title = title or "Test Report Admin" %}
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{{ title }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='styles.css') }}" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container">
+      <h1>Test Report Admin</h1>
+    </div>
+  </header>
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="footer">
+    <div class="container">
+      <p>Lokální dashboard (FastAPI). Používej pouze na vlastním stroji.</p>
+    </div>
+  </footer>
+</body>
+</html>
+

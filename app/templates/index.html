@@ -1,0 +1,73 @@
+{% extends "layout.html" %}
+{% block content %}
+  {% if msg %}
+    <div class="notice success">{{ msg }}</div>
+  {% endif %}
+
+  <section class="card">
+    <h2>Settings</h2>
+    <form method="post" action="/settings">
+      <div class="row">
+        <label for="delimiter">Delimiter</label>
+        <select name="delimiter" id="delimiter">
+          <option value="comma" {% if state.settings.delimiter == ',' %}selected{% endif %}>, (comma)</option>
+          <option value="semicolon" {% if state.settings.delimiter == ';' %}selected{% endif %}>; (semicolon)</option>
+          <option value="tab" {% if state.settings.delimiter == '\t' %}selected{% endif %}>\t (tab)</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="encoding">Encoding</label>
+        <input type="text" id="encoding" name="encoding" value="{{ state.settings.encoding }}" placeholder="utf-8" />
+      </div>
+      <div class="row">
+        <label for="has_header">
+          <input type="checkbox" id="has_header" name="has_header" {% if state.settings.has_header %}checked{% endif %} />
+          CSV má hlavičku v prvním řádku
+        </label>
+      </div>
+      <div class="row">
+        <button type="submit">Save</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Upload CSV</h2>
+    <form method="post" action="/upload" enctype="multipart/form-data">
+      <div class="row">
+        <input type="file" name="file" accept=".csv,text/csv" required />
+      </div>
+      <div class="row">
+        <button type="submit">Upload</button>
+      </div>
+    </form>
+
+    {% if last_upload_name %}
+      <p class="muted">Last upload: <strong>{{ last_upload_name }}</strong> ({{ last_upload_mtime }})</p>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Generate report</h2>
+    <form method="post" action="/generate">
+      <button type="submit">Generate</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Reports</h2>
+    {% if reports %}
+      <ul class="list">
+        {% for r in reports %}
+          <li>
+            <a href="{{ url_for('reports', path=r.name) }}" target="_blank">{{ r.name }}</a>
+            <span class="muted">({{ r.mtime }})</span>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted">Zatím žádné reporty.</p>
+    {% endif %}
+  </section>
+{% endblock %}
+
